@@ -176,7 +176,7 @@ jobs:
 
       - name: Publish test results
         uses: EnricoMi/publish-unit-test-result-action@da5b7be67623cd59bbbd1a0ce4f022050a55605f # v2.26.0
-        if: always()
+        if: ${{ !cancelled() }}
         with:
           files: "**/build/test-results/**/*.xml"
 
