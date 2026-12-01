@@ -23,9 +23,9 @@ on:
     types: [opened, reopened, synchronize]
 
 permissions:
-  contents: read
-  checks: write
-  pull-requests: write
+  contents: write # To submit dependency graph
+  checks: write # To publish test results
+  pull-requests: write # To comment on PRs
 
 jobs:
   build:
@@ -33,6 +33,8 @@ jobs:
     secrets:
       codacy_token: ${{ secrets.CODACY_PROJECT_TOKEN }}
 ```
+
+The workflow cancels the older runs of a pull request when a new commit is pushed, so the caller needs no `concurrency` of its own.
 
 This workflow does not lint OpenAPI documents.
 Lint them with [Spectral](https://github.com/stoplightio/spectral) in the Gradle build instead, through `nva.spectral` in [nva-gradle-plugins](https://github.com/BIBSYSDEV/nva-gradle-plugins#configuration):
