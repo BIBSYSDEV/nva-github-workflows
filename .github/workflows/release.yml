@@ -1,0 +1,67 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: Release
+# Tags each change to the shared workflows with the next version, so callers can pin a commit SHA that Dependabot updates
+permissions: {}
+
+# One release at a time, so two quick merges never compute the same version
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+on:
+  push:
+    # main is listed for when the default branch is renamed from v2
+    branches: [v2, main]
+    # Files that callers never run; the next release includes them
+    paths-ignore:
+      - "**.md"
+      - "templates/**"
+      - ".github/dependabot.yml"
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # To create the tag and the release
+    steps:
+      - name: Tag the pushed commit with the next version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PUSHED_COMMIT: ${{ github.sha }}
+        run: |
+          latest_tag="$(gh api --paginate "repos/$GH_REPO/tags" --jq '.[].name | select(test("^v[0-9]+\\.[0-9]+\\.[0-9]+$"))' | sort --version-sort | tail -n 1)"
+
+          if [ -z "$latest_tag" ]; then
+            echo "::error::Found no vX.Y.Z tag to count from. Create the first release by hand."
+            exit 1
+          fi
+
+          comparison="$(gh api "repos/$GH_REPO/compare/$latest_tag...$PUSHED_COMMIT")"
+          case "$(jq -r .status <<< "$comparison")" in
+            identical)
+              echo "$latest_tag already points at $PUSHED_COMMIT"
+              exit 0
+              ;;
+            ahead) ;;
+            *)
+              echo "::error::$PUSHED_COMMIT is not a descendant of $latest_tag"
+              exit 1
+              ;;
+          esac
+
+          commit_subjects="$(jq -r '.commits[].commit.message | split("\n")[0]' <<< "$comparison")"
+          IFS=. read -r major minor patch <<< "${latest_tag#v}"
+          if grep -qE '^(\[[^]]+\] )?[a-z]+(\([^)]*\))?!:' <<< "$commit_subjects"; then
+            next_tag="v$((major + 1)).0.0"
+          elif grep -qE '^(\[[^]]+\] )?feat(\([^)]*\))?:' <<< "$commit_subjects"; then
+            next_tag="v${major}.$((minor + 1)).0"
+          else
+            next_tag="v${major}.${minor}.$((patch + 1))"
+          fi
+
+          gh release create "$next_tag" --target "$PUSHED_COMMIT" --title "$next_tag" --generate-notes
+          echo "Released [$next_tag](https://github.com/$GH_REPO/releases/tag/$next_tag)" >> "$GITHUB_STEP_SUMMARY"
