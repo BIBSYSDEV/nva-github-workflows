@@ -125,13 +125,14 @@ What it sets up:
 - One grouped pull request per ecosystem for minor and patch updates.
   Major updates get a pull request each.
 - A 7-day cooldown, so a release that gets yanked or patched is usually caught before it reaches us.
-  Our own artifacts (`com.github.bibsysdev:*`) are exempt, since we release them ourselves, usually to get a fix out.
+  Our own artifacts (`com.github.bibsysdev:*`) and our own workflows and actions (`BIBSYSDEV/*`) are exempt, since we release them ourselves, usually to get a fix out.
 - Commit message prefixes `build` for dependencies and `ci` for GitHub Actions.
 
 The template is written for Gradle repositories.
 Listing the root directory is enough for Gradle: Dependabot has been observed to open pull requests for `buildSrc/build.gradle` and `build-logic/build.gradle` with only `/` configured.
 
-For an npm or uv repository, change `package-ecosystem` to `npm` or `uv`, rename the group to match (`npm-minor-and-patch`, `python-minor-and-patch`), and remove the cooldown `exclude`.
+For an npm or uv repository, change `package-ecosystem` to `npm` or `uv`, rename the group to match (`npm-minor-and-patch`, `python-minor-and-patch`), and remove the cooldown `exclude` from that entry.
+Keep the `exclude` in the `github-actions` entry.
 A repository with more than one ecosystem gets one `updates` entry per ecosystem.
 
 Dependabot does not follow `nvaCommonsVersion` in `gradle.properties`, so nva-commons and the shared version catalog are still bumped by hand.
