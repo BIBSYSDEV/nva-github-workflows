@@ -116,7 +116,10 @@ jobs:
 ## Publishing to Maven Central
 
 `maven-central.yml` publishes a library to Maven Central.
-It runs one job that only compiles, signs and publishes:
+A first job looks up the version on Maven Central, and the publish job runs only when the version is not there yet.
+So a push that does not change the version skips the publish, asks no one for approval, and ends green.
+
+The publish job only compiles, signs and publishes:
 
 - `setup-gradle` validates the Gradle wrapper JAR before Gradle starts, and the job fails if it is not an official one.
 - No tests, check tooling or cache: the job has no access to the Actions cache, and Gradle runs with `--no-build-cache`.
@@ -154,7 +157,8 @@ The job runs `./gradlew --no-build-cache publishToSonatype closeAndReleaseSonaty
 
 - apply the Gradle Nexus publish plugin with a repository named `sonatype`,
 - sign the publications it publishes (`sign publishing.publications`), which makes `publishToSonatype` run the signing tasks,
-- read the secrets from the Gradle properties `sonatypeUsername`, `sonatypePassword`, `signingKey` and `signingPassword`, which the job sets through `ORG_GRADLE_PROJECT_` variables.
+- read the secrets from the Gradle properties `sonatypeUsername`, `sonatypePassword`, `signingKey` and `signingPassword`, which the job sets through `ORG_GRADLE_PROJECT_` variables,
+- publish all its Maven publications in one version, or none of them, since the lookup counts the version as released when any one of them is on Maven Central.
 
 ### The environment
 
@@ -166,8 +170,6 @@ A run that refers to an environment that does not exist creates it, with no depl
 The secrets can stay repository secrets when a repository switches, and move to the environment later.
 An environment secret takes precedence over a repository secret with the same name, so the caller passes the same names before and after the move.
 Delete the repository secrets once the environment has them.
-
-The publish fails when the version already exists on Maven Central, so a push that does not change the version ends in a failed run.
 
 ## Dependabot
 

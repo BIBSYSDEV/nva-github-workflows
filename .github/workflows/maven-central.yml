@@ -34,9 +34,84 @@ on:
         required: true
 
 jobs:
+  # Has no secrets and no environment, so a push that does not change the version asks no one for approval
+  check:
+    name: Check version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    cache-mode: none
+    outputs:
+      published: ${{ steps.lookup.outputs.published }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK ${{ inputs.java_version }}
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          java-version: ${{ inputs.java_version }}
+          distribution: "corretto"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+          cache-disabled: true
+
+      # Lists every Maven publication the build defines, which only needs the build configured, not compiled.
+      # A repository publishes all its artifacts or none, so one of them on Maven Central means the version is out.
+      # Publications the build never sends to Maven Central, such as Gradle plugin markers, are just not found there.
+      - name: Look up the version on Maven Central
+        id: lookup
+        run: |
+          init_script="$RUNNER_TEMP/publications.init.gradle"
+          cat > "$init_script" <<'EOF'
+          gradle.projectsEvaluated {
+              gradle.rootProject.allprojects { project ->
+                  project.extensions.findByType(PublishingExtension)?.publications?.withType(MavenPublication)?.each { publication ->
+                      println "PUBLICATION ${publication.groupId}:${publication.artifactId}:${publication.version}"
+                  }
+              }
+          }
+          EOF
+          # A plain console keeps progress codes out of the listing, and a configuration cache hit would skip the init script
+          listing=$(./gradlew --quiet --console=plain --no-configuration-cache --init-script "$init_script" help)
+          mapfile -t coordinates < <(sed -n 's/^PUBLICATION //p' <<< "$listing")
+          if [ "${#coordinates[@]}" -eq 0 ]; then
+            echo "::error::The build defines no Maven publications"
+            exit 1
+          fi
+
+          published=false
+          for coordinate in "${coordinates[@]}"; do
+            IFS=: read -r group artifact version <<< "$coordinate"
+            pom_url="https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version.pom"
+            status=$(curl --silent --head --output /dev/null --write-out '%{http_code}' --retry 3 --max-time 30 "$pom_url")
+            case "$status" in
+              200)
+                echo "$coordinate is on Maven Central, so the publish is skipped"
+                published=true
+                break
+                ;;
+              404)
+                echo "$coordinate is not on Maven Central"
+                ;;
+              *)
+                echo "::error::Maven Central answered $status for $pom_url"
+                exit 1
+                ;;
+            esac
+          done
+          echo "published=$published" >> "$GITHUB_OUTPUT"
+
   # Holds the signing key and the Sonatype token, so it only compiles, signs and publishes: no tests, check tooling or cache
   publish:
     name: Publish
+    needs: check
+    if: needs.check.outputs.published == 'false'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The environment of this name in the calling repository, with its deployment rules and secrets
