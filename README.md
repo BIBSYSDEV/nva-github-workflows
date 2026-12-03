@@ -94,7 +94,7 @@ It runs one job that only compiles, signs and publishes:
 - `setup-gradle` validates the Gradle wrapper JAR before Gradle starts, and the job fails if it is not an official one.
 - No tests, check tooling or cache: the job has no access to the Actions cache, and Gradle runs with `--no-build-cache`.
 - The token is read-only, and the checkout does not keep it.
-- The job runs in a GitHub Environment in the calling repository, `maven-central` by default.
+- The job runs in the GitHub Environment `maven-central` in the calling repository.
 
 A repository adopts it with a workflow like this:
 
@@ -121,21 +121,18 @@ jobs:
 
 Pass the four secrets by name, never with `secrets: inherit`, which would hand every secret in the repository to the job.
 
-| Input | Default | What it is |
-| --- | --- | --- |
-| `gradle_tasks` | `publishToSonatype closeAndReleaseSonatypeStagingRepository` | The Gradle tasks that sign and publish, separated by spaces |
-| `java_version` | `21` | The JDK version, from Corretto |
-| `environment` | `maven-central` | The GitHub Environment the job runs in |
+The only input is `java_version`, the JDK version from Corretto, which defaults to `21`.
 
-The job hands the secrets to Gradle in two forms, so the build can read either:
+The job runs `./gradlew --no-build-cache publishToSonatype closeAndReleaseSonatypeStagingRepository`, so the build has to:
 
-- As the Gradle properties `sonatypeUsername`, `sonatypePassword`, `signingKey` and `signingPassword`, through `ORG_GRADLE_PROJECT_` variables.
-- As the environment variables `OSSRH_USERNAME`, `OSSRH_PASSWORD`, `SIGNING_KEY` and `SIGNING_PASSWORD`.
+- apply the Gradle Nexus publish plugin with a repository named `sonatype`,
+- sign the publications it publishes (`sign publishing.publications`), which makes `publishToSonatype` run the signing tasks,
+- read the secrets from the Gradle properties `sonatypeUsername`, `sonatypePassword`, `signingKey` and `signingPassword`, which the job sets through `ORG_GRADLE_PROJECT_` variables.
 
 ### The environment
 
 The job that calls a reusable workflow cannot set an environment, so the job in `maven-central.yml` sets it.
-Create the environment in the publishing repository before the first run.
+Create an environment named `maven-central` in the publishing repository before the first run.
 Limit its deployment branches to `main`, or to the version tags in a repository that publishes on a release.
 A run that refers to an environment that does not exist creates it, with no deployment rules and no secrets.
 

@@ -12,21 +12,11 @@ concurrency:
 on:
   workflow_call:
     inputs:
-      gradle_tasks:
-        description: "Gradle tasks that sign and publish, separated by spaces. The workflow adds --no-build-cache"
-        type: string
-        required: false
-        default: "publishToSonatype closeAndReleaseSonatypeStagingRepository"
       java_version:
         description: "Java version to use"
         type: string
         required: false
         default: "21"
-      environment:
-        description: "GitHub Environment in the calling repository that the publish job runs in"
-        type: string
-        required: false
-        default: "maven-central"
 
     # Passed by name from the caller. A secret with the same name in the environment takes precedence.
     secrets:
@@ -49,7 +39,8 @@ jobs:
     name: Publish
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    environment: ${{ inputs.environment }}
+    # The environment of this name in the calling repository, with its deployment rules and secrets
+    environment: maven-central
     permissions:
       contents: read
     cache-mode: none
@@ -71,19 +62,11 @@ jobs:
           validate-wrappers: true
           cache-disabled: true
 
-      # The tasks are passed through env and split here, since an input expanded inside run is flagged by CodeQL as code injection
+      # publishToSonatype runs the signing tasks, since the build signs the publications it publishes
       - name: Sign and publish
         env:
-          GRADLE_TASKS: ${{ inputs.gradle_tasks }}
           ORG_GRADLE_PROJECT_sonatypeUsername: ${{ secrets.OSSRH_USERNAME }}
           ORG_GRADLE_PROJECT_sonatypePassword: ${{ secrets.OSSRH_PASSWORD }}
           ORG_GRADLE_PROJECT_signingKey: ${{ secrets.SIGNING_KEY }}
           ORG_GRADLE_PROJECT_signingPassword: ${{ secrets.SIGNING_PASSWORD }}
-          # nva-gradle-plugins reads the secrets as plain environment variables instead of Gradle properties
-          OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
-          OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
-          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: |
-          read -r -a gradle_tasks <<< "$GRADLE_TASKS"
-          ./gradlew --no-build-cache "${gradle_tasks[@]}"
+        run: ./gradlew --no-build-cache publishToSonatype closeAndReleaseSonatypeStagingRepository
