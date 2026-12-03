@@ -8,7 +8,34 @@ Versioning is done by keeping one long-lived branch per major version that can b
 Do not introduce breaking changes in existing branches.
 To add changes that would require changes in caller workflows, create a new branch from the current newest major version with the same name pattern (e.g. `v2`, `v3` etc).
 
+The branch rule stays until every caller pins a release (see [Releases](#releases)), since a caller on `@v2` runs each merge at once.
+
+## Releases
+
+The [release workflow](.github/workflows/release.yml) releases every merge to `v2`.
+It tags the merged commit with the next version and creates a GitHub release with generated notes.
+The pull request title decides the version:
+
+- A breaking change, marked with `!` (`feat!:`, `fix(java)!:`), bumps the major version.
+- `feat:` bumps the minor version.
+- Anything else bumps the patch version.
+
+A merge that only changes Markdown files, `templates/` or `.github/dependabot.yml` gets no release of its own, since callers never run those files.
+The next release includes it.
+
+Never move or delete a released tag: callers pin its commit.
+
 ## Usage
+
+Pin the commit SHA of the newest [release](https://github.com/BIBSYSDEV/nva-github-workflows/releases), with the version in a comment.
+With the `github-actions` entry from the [Dependabot template](#dependabot), Dependabot opens a pull request for each new release and updates the comment too.
+To find the commit of a release:
+
+```shell
+gh api repos/BIBSYSDEV/nva-github-workflows/commits/v2.0.0 --jq .sha
+```
+
+Callers on `@v2` keep working while they move to pinned releases.
 
 ### v2 (recommended)
 
@@ -29,7 +56,7 @@ permissions:
 
 jobs:
   build:
-    uses: BIBSYSDEV/nva-github-workflows/.github/workflows/java.yml@v2
+    uses: BIBSYSDEV/nva-github-workflows/.github/workflows/java.yml@<commit SHA of the release> # v2.0.0
     secrets:
       codacy_token: ${{ secrets.CODACY_PROJECT_TOKEN }}
 ```
