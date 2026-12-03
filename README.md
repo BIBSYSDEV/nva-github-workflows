@@ -86,6 +86,62 @@ jobs:
       codacy_token: ${{ secrets.CODACY_PROJECT_TOKEN }}
 ```
 
+## Publishing to Maven Central
+
+`maven-central.yml` publishes a library to Maven Central.
+It runs one job that only compiles, signs and publishes:
+
+- `setup-gradle` validates the Gradle wrapper JAR before Gradle starts, and the job fails if it is not an official one.
+- No tests, check tooling or cache: the job has no access to the Actions cache, and Gradle runs with `--no-build-cache`.
+- The token is read-only, and the checkout does not keep it.
+- The job runs in the GitHub Environment `maven-central` in the calling repository.
+
+A repository adopts it with a workflow like this:
+
+```yml
+# Filename: .github/workflows/maven-central.yml
+name: Publish to Maven Central
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    uses: BIBSYSDEV/nva-github-workflows/.github/workflows/maven-central.yml@v2
+    secrets:
+      OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
+      OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
+      SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
+      SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+```
+
+Pass the four secrets by name, never with `secrets: inherit`, which would hand every secret in the repository to the job.
+
+The only input is `java_version`, the JDK version from Corretto, which defaults to `21`.
+
+The job runs `./gradlew --no-build-cache publishToSonatype closeAndReleaseSonatypeStagingRepository`, so the build has to:
+
+- apply the Gradle Nexus publish plugin with a repository named `sonatype`,
+- sign the publications it publishes (`sign publishing.publications`), which makes `publishToSonatype` run the signing tasks,
+- read the secrets from the Gradle properties `sonatypeUsername`, `sonatypePassword`, `signingKey` and `signingPassword`, which the job sets through `ORG_GRADLE_PROJECT_` variables.
+
+### The environment
+
+The job that calls a reusable workflow cannot set an environment, so the job in `maven-central.yml` sets it.
+Create an environment named `maven-central` in the publishing repository before the first run.
+Limit its deployment branches to `main`, or to the version tags in a repository that publishes on a release.
+A run that refers to an environment that does not exist creates it, with no deployment rules and no secrets.
+
+The secrets can stay repository secrets when a repository switches, and move to the environment later.
+An environment secret takes precedence over a repository secret with the same name, so the caller passes the same names before and after the move.
+Delete the repository secrets once the environment has them.
+
+The publish fails when the version already exists on Maven Central, so a push that does not change the version ends in a failed run.
+
 ## Dependabot
 
 Every NVA repository should have a Dependabot config that follows the shared [template](templates/dependabot.yml).
