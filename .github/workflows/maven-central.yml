@@ -89,10 +89,13 @@ jobs:
           for coordinate in "${coordinates[@]}"; do
             IFS=: read -r group artifact version <<< "$coordinate"
             pom_url="https://repo1.maven.org/maven2/${group//.//}/$artifact/$version/$artifact-$version.pom"
-            status=$(curl --silent --head --output /dev/null --write-out '%{http_code}' --retry 3 --max-time 30 "$pom_url")
+            status=$(curl --silent --head --output /dev/null --write-out '%{http_code}' --retry 3 --max-time 30 "$pom_url") || {
+              echo "::error::Could not reach Maven Central for $pom_url"
+              exit 1
+            }
             case "$status" in
               200)
-                echo "$coordinate is on Maven Central, so the publish is skipped"
+                echo "::notice::$coordinate is on Maven Central, so the publish is skipped"
                 published=true
                 break
                 ;;

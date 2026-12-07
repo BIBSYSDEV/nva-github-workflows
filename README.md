@@ -158,7 +158,7 @@ The job runs `./gradlew --no-build-cache publishToSonatype closeAndReleaseSonaty
 - apply the Gradle Nexus publish plugin with a repository named `sonatype`,
 - sign the publications it publishes (`sign publishing.publications`), which makes `publishToSonatype` run the signing tasks,
 - read the secrets from the Gradle properties `sonatypeUsername`, `sonatypePassword`, `signingKey` and `signingPassword`, which the job sets through `ORG_GRADLE_PROJECT_` variables,
-- publish all its Maven publications in one version, or none of them, since the lookup counts the version as released when any one of them is on Maven Central.
+- release every publication it sends to Maven Central in the same version, since the lookup counts the version as released when any one of them is there.
 
 ### The environment
 
