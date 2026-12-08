@@ -33,6 +33,14 @@ on:
         description: "Passphrase of the signing key"
         required: true
 
+    outputs:
+      version:
+        description: "The version the build defines"
+        value: ${{ jobs.check.outputs.version }}
+      already_published:
+        description: "'true' when the version was on Maven Central already, so the publish was skipped"
+        value: ${{ jobs.check.outputs.published }}
+
 jobs:
   # Has no secrets and no environment, so a push that does not change the version asks no one for approval
   check:
@@ -43,6 +51,7 @@ jobs:
       contents: read
     cache-mode: none
     outputs:
+      version: ${{ steps.lookup.outputs.version }}
       published: ${{ steps.lookup.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -84,6 +93,13 @@ jobs:
             echo "::error::The build defines no Maven publications"
             exit 1
           fi
+
+          mapfile -t versions < <(printf '%s\n' "${coordinates[@]}" | cut -d: -f3 | sort -u)
+          if [ "${#versions[@]}" -ne 1 ]; then
+            echo "::error::The publications have more than one version: ${versions[*]}"
+            exit 1
+          fi
+          echo "version=${versions[0]}" >> "$GITHUB_OUTPUT"
 
           published=false
           for coordinate in "${coordinates[@]}"; do
