@@ -141,7 +141,7 @@ permissions:
 
 jobs:
   publish:
-    uses: BIBSYSDEV/nva-github-workflows/.github/workflows/maven-central.yml@v2
+    uses: BIBSYSDEV/nva-github-workflows/.github/workflows/maven-central.yml@<commit SHA of the release> # v2.1.0
     secrets:
       OSSRH_USERNAME: ${{ secrets.OSSRH_USERNAME }}
       OSSRH_PASSWORD: ${{ secrets.OSSRH_PASSWORD }}
@@ -153,12 +153,17 @@ Pass the four secrets by name, never with `secrets: inherit`, which would hand e
 
 The only input is `java_version`, the JDK version from Corretto, which defaults to `21`.
 
+The workflow has two outputs for jobs that run after it:
+
+- `version`: the version the build defines.
+- `already_published`: `true` when the version was on Maven Central already, so the publish was skipped.
+
 The job runs `./gradlew --no-build-cache publishToSonatype closeAndReleaseSonatypeStagingRepository`, so the build has to:
 
 - apply the Gradle Nexus publish plugin with a repository named `sonatype`,
 - sign the publications it publishes (`sign publishing.publications`), which makes `publishToSonatype` run the signing tasks,
 - read the secrets from the Gradle properties `sonatypeUsername`, `sonatypePassword`, `signingKey` and `signingPassword`, which the job sets through `ORG_GRADLE_PROJECT_` variables,
-- release every publication it sends to Maven Central in the same version, since the lookup counts the version as released when any one of them is there.
+- give every publication the same version: the lookup fails otherwise, and counts the version as released when any one of them is on Maven Central.
 
 ### The environment
 
@@ -170,6 +175,28 @@ A run that refers to an environment that does not exist creates it, with no depl
 The secrets can stay repository secrets when a repository switches, and move to the environment later.
 An environment secret takes precedence over a repository secret with the same name, so the caller passes the same names before and after the move.
 Delete the repository secrets once the environment has them.
+
+### A GitHub release for each published version
+
+`github-release.yml` tags the commit of the run as `v` plus the version, and creates a GitHub release with generated notes.
+It fails when the tag exists.
+To release each version that reaches Maven Central, add a job after the publish:
+
+```yml
+  release:
+    needs: publish
+    if: needs.publish.outputs.already_published != 'true'
+    permissions:
+      contents: write # To create the tag and the release
+    uses: BIBSYSDEV/nva-github-workflows/.github/workflows/github-release.yml@<commit SHA of the release> # v2.1.0
+    with:
+      version: ${{ needs.publish.outputs.version }}
+```
+
+The job is skipped when the publish fails or is rejected in the environment.
+If the release job itself fails after a publish, re-run the failed job or create the release by hand, since later pushes skip it.
+Compare with `!= 'true'`, not `== 'false'`.
+If the outputs ever go missing, the job then fails on the empty version, where `== 'false'` would skip every release without a sign.
 
 ## Dependabot
 

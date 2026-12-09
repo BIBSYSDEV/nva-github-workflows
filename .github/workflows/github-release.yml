@@ -1,0 +1,45 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+name: "Create a GitHub release"
+# The release job asks for what it needs, within what the caller grants
+permissions: {}
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: "Version to release, without the v of the tag, such as 1.2.3"
+        type: string
+        required: true
+
+jobs:
+  release:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # To create the tag and the release
+    steps:
+      - name: Tag the commit and create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+          COMMIT: ${{ github.sha }}
+        run: |
+          if [ -z "$VERSION" ]; then
+            echo "::error::The version is empty"
+            exit 1
+          fi
+          tag="v$VERSION"
+
+          # A release for a tag that exists would silently point at that tag's commit, not at this one
+          if lookup=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" 2>&1); then
+            echo "::error::The tag $tag exists already"
+            exit 1
+          elif ! grep -q 'HTTP 404' <<< "$lookup"; then
+            echo "::error::Could not look up the tag $tag: $lookup"
+            exit 1
+          fi
+
+          gh release create "$tag" --target "$COMMIT" --title "$tag" --generate-notes
+          echo "Released [$tag](https://github.com/$GH_REPO/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
