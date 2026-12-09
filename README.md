@@ -194,6 +194,7 @@ To release each version that reaches Maven Central, add a job after the publish:
 ```
 
 The job is skipped when the publish fails or is rejected in the environment.
+If the release job itself fails after a publish, re-run the failed job or create the release by hand, since later pushes skip it.
 Compare with `!= 'true'`, not `== 'false'`.
 If the outputs ever go missing, the job then fails on the empty version, where `== 'false'` would skip every release without a sign.
 

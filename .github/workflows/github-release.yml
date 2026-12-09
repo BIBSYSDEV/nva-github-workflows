@@ -33,8 +33,11 @@ jobs:
           tag="v$VERSION"
 
           # A release for a tag that exists would silently point at that tag's commit, not at this one
-          if gh api "repos/$GH_REPO/git/ref/tags/$tag" --silent 2> /dev/null; then
+          if lookup=$(gh api "repos/$GH_REPO/git/ref/tags/$tag" 2>&1); then
             echo "::error::The tag $tag exists already"
+            exit 1
+          elif ! grep -q 'HTTP 404' <<< "$lookup"; then
+            echo "::error::Could not look up the tag $tag: $lookup"
             exit 1
           fi
 
