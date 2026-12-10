@@ -4,15 +4,17 @@ This repository holds GitHub workflows that are intended to be shared across NVA
 
 ## Development
 
-Versioning is done by keeping one long-lived branch per major version that can be referenced by calling workflows in other repositories.
-Do not introduce breaking changes in existing branches.
-To add changes that would require changes in caller workflows, create a new branch from the current newest major version with the same name pattern (e.g. `v2`, `v3` etc).
+Every change goes to `main` through a pull request, and each merge becomes a release that callers pin (see [Releases](#releases)).
+A change that makes callers change their workflows is a breaking change.
+Mark its pull request title with `!`, so that the release gets the next major version, and say in the description what callers must change.
 
-The branch rule stays until every caller pins a release (see [Releases](#releases)), since a caller on `@v2` runs each merge at once.
+The `v1` and `v2` branches are from before releases, when each major version had a long-lived branch that callers referenced.
+A ruleset freezes `v2` at v2.1.0, so a caller still on `@v2` keeps working but gets no new changes.
+We delete both branches once no caller uses them.
 
 ## Releases
 
-The [release workflow](.github/workflows/release.yml) releases every merge to `v2`.
+The [release workflow](.github/workflows/release.yml) releases every merge to `main`.
 It tags the merged commit with the next version and creates a GitHub release with generated notes.
 The pull request title decides the version:
 
@@ -35,9 +37,7 @@ To find the commit of a release:
 gh api repos/BIBSYSDEV/nva-github-workflows/commits/v2.0.0 --jq .sha
 ```
 
-Callers on `@v2` keep working while they move to pinned releases.
-
-### v2 (recommended)
+### Building a Java repository
 
 ```yml
 # Filename: .github/workflows/build.yml
@@ -88,30 +88,6 @@ templates:
 
 Running `cfn-lint` locally in the repository root picks up the same file.
 Set `lint_cloudformation: false` to skip the job.
-
-### v1 (legacy)
-
-```yml
-# Filename: .github/workflows/build.yml
-name: Build
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, reopened, synchronize]
-
-permissions:
-  contents: read
-  checks: write
-  pull-requests: write
-
-jobs:
-  build:
-    uses: BIBSYSDEV/nva-github-workflows/.github/workflows/java.yml@v1
-    secrets:
-      codacy_token: ${{ secrets.CODACY_PROJECT_TOKEN }}
-```
 
 ## Publishing to Maven Central
 

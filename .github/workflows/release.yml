@@ -10,8 +10,7 @@ concurrency:
 
 on:
   push:
-    # main is listed for when the default branch is renamed from v2
-    branches: [v2, main]
+    branches: [main]
     # Files that callers never run; the next release includes them
     paths-ignore:
       - "**.md"
